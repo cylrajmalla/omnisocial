@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OmniSocial - All-In-One Social Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+        body { font-family: 'Inter', sans-serif; -ms-overflow-style: none; scrollbar-width: none; }
+        body::-webkit-scrollbar { display: none; }
+        .feed-container::-webkit-scrollbar { width: 4px; }
+        .feed-container::-webkit-scrollbar-track { background: #0f172a; }
+        .feed-container::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .nav-item.active { background-color: #6366f1; color: #ffffff; }
+        .clips-container { scroll-snap-type: y mandatory; overflow-y: auto; height: calc(100vh - 8rem); }
+        .clip { scroll-snap-align: start; flex-shrink: 0; }
+        .gemini-modal { display: none; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #818cf8; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-200 antialiased">
+
+    <div class="flex min-h-screen">
+        <!-- Sidebar Navigation -->
+        <nav class="w-20 lg:w-64 bg-slate-950 p-4 lg:p-6 flex flex-col justify-between border-r border-slate-800 fixed h-full">
+            <div>
+                <div class="flex items-center justify-center lg:justify-start gap-3 mb-10">
+                    <!-- simple logo -->
+                    <svg class="w-8 h-8 text-indigo-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="12" cy="12" r="10"/>
+                    </svg>
+                    <h1 class="text-2xl font-bold text-slate-100 hidden lg:block">OmniSocial</h1>
+                </div>
+                <ul class="space-y-3" id="nav-list"></ul>
+            </div>
+            <div class="flex items-center gap-4 cursor-pointer hover:bg-slate-800 p-2 rounded-lg">
+                <img src="https://placehold.co/40x40/818cf8/ffffff?text=U" alt="User Avatar" class="w-10 h-10 rounded-full" />
+                <div class="hidden lg:block">
+                    <p class="font-semibold text-slate-200">User</p>
+                    <p class="text-sm text-slate-400">@username</p>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="ml-20 lg:ml-64 flex-1 flex flex-col">
+            <!-- Header -->
+            <header class="sticky top-0 bg-slate-900/80 backdrop-blur-md z-10 p-4 border-b border-slate-800">
+                <div class="flex items-center justify-between">
+                    <h2 id="view-title" class="text-xl font-bold text-slate-100">Home Feed</h2>
+                    <div class="flex items-center gap-4">
+                        <button id="trending-btn" class="text-sm bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-full transition-colors flex items-center gap-2">
+                            ✨ What's Trending?
+                        </button>
+                        <div class="relative">
+                            <input id="search-input" type="text" placeholder="Search..." class="bg-slate-800 border border-slate-700 rounded-full py-2 px-4 w-40 md:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-200" />
+                            <svg class="w-5 h-5 text-slate-400 absolute top-1/2 right-3 -translate-y-1/2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.35-4.65A7 7 0 1110 3a7 7 0 018.0 8z"/>
+                            </svg>
+                        </div>
+                        <button class="p-2 rounded-full hover:bg-slate-800">
+                            <svg class="w-6 h-6 text-slate-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Feed Content -->
+            <div id="content-container" class="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto feed-container">
+                <!-- Content will be injected here -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Gemini Modal -->
+    <div id="gemini-modal" class="gemini-modal fixed inset-0 bg-black bg-opacity-70 z-50 flex justify-center items-center">
+        <div class="bg-slate-800 rounded-lg p-6 max-w-2xl w-full mx-4">
+            <div id="modal-content"></div>
+            <button id="modal-close-btn" class="mt-6 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-full w-full">Close</button>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- MOCK DATA (cleaned up) ---
+        const mockData = {
+            faces: [
+                { id: 'f1', user: 'TechGuru', avatar: 'T', color: '4f46e5', time: '2h ago', text: 'Just launched my new project, a comprehensive dashboard for all social media. It\'s called OmniSocial!' , likes: 120, comments: 12 },
+                { id: 'f2', user: 'TravelerJane', avatar: 'J', color: '10b981', time: '5h ago', text: 'Exploring the serene landscapes of Nepal. The mountains are breathtaking! 🏔️', likes: 85, comments: 8 }
+            ],
+            chirps: [
+                { id: 'c1', user: 'CodeWizard', handle: '@codewiz', avatar: 'C', color: 'f59e0b', time: '5m', text: 'Tailwind CSS is a game-changer for rapid UI development.' , likes: 32, comments: 4 },
+                { id: 'c2', user: 'CryptoKing', handle: '@kingcrypto', avatar: 'K', color: 'ef4444', time: '15m', text: 'The market is volatile today. Remember to only invest what you can afford to lose.' , likes: 41, comments: 9 },
+                { id: 'c3', user: 'MarketingMaven', handle: '@mavenmktg', avatar: 'M', color: '3b82f6', time: '30m', text: 'Just dropped a new blog post on 5 unconventional marketing strategies.' , likes: 16, comments: 1 }
+            ],
+            tubes: [
+                { id: 1, title: 'Building a Social Media Dashboard with HTML & JS', channel: 'Dev Explained', views: '1.2M views', time: '2 weeks ago', thumbnail: 'https://placehold.co/400x225/1e293b/ffffff?text=Video1' },
+                { id: 2, title: 'The Ultimate Guide to Remote Work Productivity', channel: 'LifeHacks', views: '876K views', time: '1 month ago', thumbnail: 'https://placehold.co/400x225/1e293b/ffb703?text=Video2' }
+            ],
+            clips: [
+                { id: 1, user: '@FunnyContent', description: 'Wait for it... 😂 #comedy #funny', likes: '1.2M', comments: '45k', videoUrl: 'https://placehold.co/360x640/1e1b4b/ffffff.mp4?text=Clip1' },
+                { id: 2, user: '@ChefLife', description: 'The perfect pasta swirl 🍝 #food #cooking', likes: '3.4M', comments: '82k', videoUrl: 'https://placehold.co/360x640/4c1d95/ffffff.mp4?text=Clip2' }
+            ],
+            threads: [
+                { id: 't1', user: 'StartupSam', avatar: 'S', color: '22c55e', time: '1h', text: 'What\'s one piece of advice you\'d give to someone starting their entrepreneurial journey?', replies: [
+                    { user: 'InvestorAI', avatar: 'I', color: '0ea5e9', text: 'Focus on solving a real problem.' },
+                    { user: 'BootstrapperBen', avatar: 'B', color: 'd946ef', text: 'Cash flow is king.' }
+                ] }
+            ],
+            wallet: {
+                totalBalanceUSD: "1,234.56",
+                assets: [
+                    { name: 'OmniCoin', symbol: 'OMNI', amount: '150.75', usdValue: '753.75', color: 'indigo' },
+                    { name: 'Bitcoin', symbol: 'BTC', amount: '0.005', usdValue: '250.81', color: 'yellow' }
+                ],
+                transactions: [
+                    { type: 'Received', from: '@TravelerJane', date: 'Oct 07, 2025', amount: '+ 25.00 OMNI', usdValue: '+$12.50' },
+                    { type: 'Sent', to: '@CodeWizard', date: 'Oct 06, 2025', amount: '- 0.001 BTC', usdValue: '-$50.16' }
+                ]
+            }
+        };
+
+        // --- DOM elements ---
+        const contentContainer = document.getElementById('content-container');
+        const viewTitle = document.getElementById('view-title');
+
+        // --- RENDER HELPERS ---
+        const renderActionButtons = (likes = 0, comments = 0, shares = 0) => `
+            <div class="flex justify-between text-slate-400 mt-4 pt-2 border-t border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2 text-sm"><span>👍</span>${likes}</div>
+                    <div class="flex items-center gap-2 text-sm"><span>💬</span>${comments}</div>
+                </div>
+                <div class="text-sm text-slate-400">🔁 ${shares}</div>
+            </div>
+        `;
+
+        const renderGeminiActions = (id, text, type) => {
+            const encoded = encodeURIComponent(text);
+            let buttons = '';
+            if (type === 'faces' || type === 'threads') {
+                buttons += `<button class="gemini-summarize text-xs bg-slate-700 hover:bg-slate-600 rounded-full px-3 py-1" data-post-id="${id}" data-post-text="${encoded}">✨ Summarize</button>`;
+            }
+            if (type === 'chirps' || type === 'threads') {
+                buttons += `<button class="gemini-reply text-xs bg-slate-700 hover:bg-slate-600 rounded-full px-3 py-1 ml-2" data-post-id="${id}" data-post-text="${encoded}">↩️ Reply</button>`;
+            }
+            return `<div class="mt-3">${buttons}</div><div id="gemini-result-${id}" class="text-sm mt-3"></div>`;
+        };
+
+        const renderFacesPost = (post) => `
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-5 mb-6 max-w-2xl mx-auto">
+                <div class="flex items-center mb-4">
+                    <img src="https://placehold.co/48x48/${post.color}/ffffff?text=${post.avatar}" alt="${post.user}" class="w-12 h-12 rounded-full mr-4">
+                    <div>
+                        <p class="font-bold text-slate-100">${post.user}</p>
+                        <p class="text-sm text-slate-400">${post.time}</p>
+                    </div>
+                </div>
+                <p class="mb-4 text-slate-300 whitespace-pre-wrap">${post.text}</p>
+                ${post.image ? `<img src="${post.image}" alt="Post image" class="rounded-lg w-full object-cover mb-4">` : ''}
+                ${renderActionButtons(post.likes, post.comments, Math.floor((post.likes||0)/5))}
+                ${renderGeminiActions(post.id, post.text, 'faces')}
+            </div>
+        `;
+
+        const renderChirp = (chirp) => `
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-5 mb-6 max-w-2xl mx-auto">
+                <div class="flex items-start">
+                    <img src="https://placehold.co/48x48/${chirp.color}/ffffff?text=${chirp.avatar}" alt="${chirp.user}" class="w-12 h-12 rounded-full mr-4">
+                    <div class="flex-1">
+                        <div class="flex items-baseline gap-2">
+                            <p class="font-bold text-slate-100">${chirp.user}</p>
+                            <p class="text-sm text-slate-400">${chirp.handle || ''}</p>
+                            <span class="text-slate-500">·</span>
+                            <p class="text-sm text-slate-500">${chirp.time}</p>
+                        </div>
+                        <p class="mt-1 text-slate-300">${chirp.text}</p>
+                        <div class="flex justify-between text-slate-400 mt-4 max-w-sm">
+                            <div class="flex items-center gap-2 text-sm">🔁 Share</div>
+                            <div class="flex items-center gap-2 text-sm">❤️ Like</div>
+                            <div class="flex items-center gap-2 text-sm">💬 Comment</div>
+                        </div>
+                        ${renderGeminiActions(chirp.id, chirp.text, 'chirps')}
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const renderTubeVideo = (video) => `
+            <div class="flex flex-col group">
+                <img src="${video.thumbnail}" alt="${video.title}" class="rounded-lg w-full object-cover mb-3 transition-transform group-hover:scale-105">
+                <div class="flex items-start gap-3">
+                    <img src="https://placehold.co/36x36/64748b/ffffff?text=${video.channel.charAt(0)}" class="w-9 h-9 rounded-full">
+                    <div>
+                        <h3 class="font-semibold text-slate-100 leading-tight mb-1">${video.title}</h3>
+                        <p class="text-sm text-slate-400">${video.channel}</p>
+                        <p class="text-sm text-slate-400">${video.views} • ${video.time}</p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const renderClip = (clip) => `
+            <div class="clip w-full h-full flex justify-center items-center relative">
+                <video poster="${clip.videoUrl.replace('.mp4', '.jpg')}" class="h-full w-auto object-cover rounded-xl" loop muted autoplay playsinline></video>
+                <div class="absolute bottom-0 left-0 p-4 text-white w-full bg-gradient-to-t from-black/50 to-transparent">
+                    <p class="font-bold">${clip.user}</p>
+                    <p class="text-sm">${clip.description}</p>
+                </div>
+            </div>
+        `;
+
+        const renderThread = (thread) => `
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-5 mb-6 max-w-2xl mx-auto">
+                <div class="flex items-start">
+                    <img src="https://placehold.co/48x48/${thread.color}/ffffff?text=${thread.avatar}" class="w-12 h-12 rounded-full mr-4">
+                    <div class="flex-1">
+                        <div class="flex items-baseline gap-2">
+                            <p class="font-bold text-slate-100">${thread.user}</p>
+                            <p class="text-sm text-slate-500">${thread.time}</p>
+                        </div>
+                        <p class="mt-1 text-slate-300">${thread.text}</p>
+                        <div class="flex gap-4 text-slate-400 mt-3">
+                            <button>🔁</button>
+                            <button>💬</button>
+                        </div>
+                        ${renderGeminiActions(thread.id, thread.text, 'threads')}
+                    </div>
+                </div>
+                <div class="mt-4 pl-8 border-l-2 border-slate-800 space-y-4">
+                    ${thread.replies.map(reply => `
+                        <div class="flex items-start">
+                            <img src="https://placehold.co/32x32/${reply.color||'64748b'}/ffffff?text=${reply.avatar}" class="w-8 h-8 rounded-full mr-3">
+                            <div class="flex-1 bg-slate-900 p-3 rounded-lg">
+                                <p class="font-semibold text-sm text-slate-200">${reply.user}</p>
+                                <p class="text-slate-300 text-sm">${reply.text}</p>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+
+        const renderWallet = (walletData) => {
+            viewTitle.textContent = 'OmniWallet';
+            const assetsHTML = walletData.assets.map(asset => `
+                <div class="flex items-center justify-between p-4 bg-slate-900 rounded-lg">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3 bg-indigo-500 rounded-full">
+                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3"/></svg>
+                        </div>
+                        <div>
+                            <p class="font-bold text-slate-100">${asset.name}</p>
+                            <p class="text-sm text-slate-400">${asset.amount} ${asset.symbol}</p>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="font-bold text-slate-100 text-right">$${asset.usdValue}</p>
+                    </div>
+                </div>
+            `).join('');
+
+            const transactionsHTML = walletData.transactions.map(tx => `
+                <div class="flex items-center justify-between py-4 border-b border-slate-800 last:border-b-0">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3 rounded-full ${tx.type === 'Received' || tx.type === 'Swapped' ? 'bg-green-500/20' : 'bg-red-500/20'}">
+                            ${tx.type === 'Received' || tx.type === 'Swapped' ? '<span class="text-green-400">⬆️</span>' : '<span class="text-red-400">⬇️</span>'}
+                        </div>
+                        <div>
+                            <p class="font-semibold text-slate-100">${tx.type}</p>
+                            <p class="text-sm text-slate-400">${tx.type === 'Sent' ? `To ${tx.to}` : `From ${tx.from || tx.source || '—'}`} • ${tx.date}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="font-semibold ${tx.amount.startsWith('+') ? 'text-green-400' : 'text-red-400'}">${tx.amount}</p>
+                        <p class="text-sm text-slate-400">${tx.usdValue}</p>
+                    </div>
+                </div>
+            `).join('');
+
+            contentContainer.innerHTML = `
+                <div class="max-w-4xl mx-auto">
+                    <div class="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl p-8 mb-8 text-white text-center shadow-lg">
+                        <p class="text-lg text-indigo-200">Total Balance</p>
+                        <p class="text-5xl font-bold mt-2 mb-6">$${walletData.totalBalanceUSD}</p>
+                        <div class="flex justify-center gap-4">
+                            <button class="bg-white/20 hover:bg-white/30 text-white font-bold py-3 px-6 rounded-full">Receive</button>
+                            <button class="bg-white/20 hover:bg-white/30 text-white font-bold py-3 px-6 rounded-full">Send</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-100 mb-4">My Assets</h3>
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-4 space-y-3">${assetsHTML}</div>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-100 mb-4">Recent Activity</h3>
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-4">${transactionsHTML}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+
+        // --- RENDERERS & NAV ---
+        const renderers = {
+            home: async () => {
+                viewTitle.textContent = 'Home Feed';
+                // fetch feed from backend (or fallback to mock)
+                try {
+                    const res = await fetch('/api/feed');
+                    if (res.ok) {
+                        const feed = await res.json();
+                        contentContainer.innerHTML = feed.map(item => {
+                            if (item.type === 'faces') return renderFacesPost(item.data);
+                            if (item.type === 'chirps') return renderChirp(item.data);
+                            if (item.type === 'tubes') return `<div class="max-w-2xl mx-auto mb-6">${renderTubeVideo(item.data)}</div>`;
+                            if (item.type === 'threads') return renderThread(item.data);
+                            return '';
+                        }).join('');
+                    } else {
+                        // fallback
+                        contentContainer.innerHTML = mockData.faces.concat(mockData.chirps).map(p => p.text ? (p.user && p.handle ? renderChirp(p) : renderFacesPost(p)) : '').join('');
+                    }
+                } catch (err) {
+                    contentContainer.innerHTML = mockData.faces.map(renderFacesPost).join('') + mockData.chirps.map(renderChirp).join('');
+                }
+            },
+            faces: () => { viewTitle.textContent = 'Faces'; contentContainer.innerHTML = mockData.faces.map(renderFacesPost).join(''); },
+            chirps: () => { viewTitle.textContent = 'Chirps'; contentContainer.innerHTML = mockData.chirps.map(renderChirp).join(''); },
+            tubes: () => { viewTitle.textContent = 'Tubes'; contentContainer.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-8">${mockData.tubes.map(renderTubeVideo).join('')}</div>`; },
+            clips: () => { viewTitle.textContent = 'Clips'; contentContainer.innerHTML = `<div class="max-w-sm mx-auto clips-container rounded-xl bg-black">${mockData.clips.map(renderClip).join('')}</div>`; },
+            threads: () => { viewTitle.textContent = 'Threads'; contentContainer.innerHTML = mockData.threads.map(renderThread).join(''); },
+            wallet: async () => {
+                // fetch wallet from backend
+                try {
+                    const res = await fetch('/api/wallet');
+                    if (res.ok) {
+                        const walletData = await res.json();
+                        renderWallet(walletData);
+                    } else {
+                        renderWallet(mockData.wallet);
+                    }
+                } catch (err) {
+                    renderWallet(mockData.wallet);
+                }
+            }
+        };
+
+        const navItems = [
+            { id: 'home', name: 'Home', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 9.5L12 3l9 6.5V21a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+            { id: 'faces', name: 'Faces', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3" stroke-width="1.5"/><path d="M6 21v-1a6 6 0 0112 0v1" stroke-width="1.5" stroke-linecap="round"/></svg>' },
+            { id: 'chirps', name: 'Chirps', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M23 3a10.9 10.9 0 01-3.14 1.53A4.48 4.48 0 0012 7v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2c9 5 20 0 20-11.5A4.5 4.5 0 0023 3z" stroke-width="1.2"/></svg>' },
+            { id: 'tubes', name: 'Tubes', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="6" width="20" height="12" rx="2" stroke-width="1.5"/><path d="M10 9l5 3-5 3V9z" stroke-width="1.5"/></svg>' },
+            { id: 'clips', name: 'Clips', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2v20" stroke-width="1.5"/><path d="M5 7h14" stroke-width="1.5"/></svg>' },
+            { id: 'threads', name: 'Threads', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3v18" stroke-width="1.5"/><path d="M5 8h14" stroke-width="1.5"/></svg>' },
+            { id: 'wallet', name: 'Wallet', icon: '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="6" width="20" height="12" rx="2" stroke-width="1.5"/><path d="M16 12a1 1 0 100-2 1 1 0 000 2z" stroke-width="1.5"/></svg>' }
+        ];
+
+        const navList = document.getElementById('nav-list');
+        navList.innerHTML = navItems.map(item => `
+            <li>
+                <a href="#" id="nav-${item.id}" class="nav-item flex items-center gap-4 p-3 rounded-lg text-slate-400 hover:bg-indigo-400 hover:text-white transition-colors">
+                    ${item.icon}
+                    <span class="font-semibold hidden lg:block">${item.name}</span>
+                </a>
+            </li>
+        `).join('');
+
+        function setActiveNav(id) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            const el = document.getElementById(`nav-${id}`);
+            if (el) el.classList.add('active');
+        }
+
+        // --- MODAL ---
+        const modal = document.getElementById('gemini-modal');
+        const modalContent = document.getElementById('modal-content');
+        document.getElementById('modal-close-btn').addEventListener('click', () => modal.style.display = 'none');
+
+        // --- AI / GEMINI HANDLERS ---
+        async function apiGenerate(prompt, options = {}) {
+            // Send to backend /api/generate
+            try {
+                const res = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt, ...options })
+                });
+                if (!res.ok) throw new Error('AI request failed');
+                const data = await res.json();
+                return data.output || data.text || '';
+            } catch (err) {
+                console.error('apiGenerate error:', err);
+                return null;
+            }
+        }
+
+        // Delegate clicks for gemini actions
+        contentContainer.addEventListener('click', async (e) => {
+            const target = e.target.closest('button') || e.target;
+            if (!target) return;
+            const postId = target.dataset.postId;
+            const encodedText = target.dataset.postText;
+            if (!postId || !encodedText) return;
+
+            const resultContainer = document.getElementById(`gemini-result-${postId}`);
+            const postText = decodeURIComponent(encodedText);
+
+            if (target.classList.contains('gemini-summarize')) {
+                resultContainer.innerHTML = `<div class="p-2 text-center text-slate-400">✨ Thinking...</div>`;
+                const prompt = `Summarize the following social media post in one concise sentence:\n\n"${postText}"`;
+                const summary = await apiGenerate(prompt);
+                if (summary) resultContainer.innerHTML = `<div class="bg-slate-900 p-3 rounded-lg border border-slate-700 italic">${summary}</div>`;
+                else resultContainer.innerHTML = `<div class="text-red-400 text-xs">Could not generate summary.</div>`;
+            }
+
+            if (target.classList.contains('gemini-reply')) {
+                resultContainer.innerHTML = `<div class="p-2 text-center text-slate-400">✨ Thinking...</div>`;
+                const prompt = `Suggest three distinct, short, and casual replies for this post. Return a JSON array of three strings.\n\nPost: "${postText}"`;
+                const response = await apiGenerate(prompt);
+                try {
+                    const replies = JSON.parse(response);
+                    if (Array.isArray(replies)) {
+                        resultContainer.innerHTML = `<div class="flex flex-wrap gap-2">${replies.map(r => `<button class="text-xs bg-slate-800 hover:bg-indigo-500 p-2 rounded-lg border border-slate-700">${r}</button>`).join('')}</div>`;
+                    } else {
+                        resultContainer.innerHTML = `<div class="text-red-400 text-xs">Unexpected format from AI.</div>`;
+                    }
+                } catch (err) {
+                    // If AI returned plain text, show it directly
+                    if (typeof response === 'string' && response.trim().length) {
+                        resultContainer.innerHTML = `<div class="bg-slate-900 p-3 rounded-lg border border-slate-700">${response}</div>`;
+                    } else {
+                        resultContainer.innerHTML = `<div class="text-red-400 text-xs">Could not parse replies.</div>`;
+                        console.error("Error parsing replies:", err);
+                    }
+                }
+            }
+        });
+
+        // Trending button
+        document.getElementById('trending-btn').addEventListener('click', async () => {
+            modalContent.innerHTML = `<div class="flex flex-col items-center gap-4"><div class="loader"></div><p class="text-slate-300">Analyzing your feed...</p></div>`;
+            modal.style.display = 'flex';
+
+            // fetch feed text from /api/feed
+            try {
+                const res = await fetch('/api/feed');
+                const feed = res.ok ? await res.json() : [];
+                const allText = feed.map(item => item.data.text || item.data.title || '').join('\n\n');
+                const prompt = `Based on the following collection of posts, identify the top 2-3 trending topics and provide a short, engaging summary for each. Return plain text.\n\n${allText}`;
+                const trendingSummary = await apiGenerate(prompt);
+                modalContent.innerHTML = `<h3 class="text-2xl font-bold mb-4 text-white">✨ Trending Now</h3><div class="prose prose-invert text-slate-300">${(trendingSummary || 'No trends found.').replace(/\n/g, '<br>')}</div>`;
+            } catch (err) {
+                modalContent.innerHTML = `<div class="text-red-400">Could not fetch trends.</div>`;
+            }
+        });
+
+        // --- NAV wiring ---
+        function switchView(viewId) {
+            if (renderers[viewId]) {
+                renderers[viewId]();
+                setActiveNav(viewId);
+                contentContainer.scrollTo(0, 0);
+            }
+        }
+
+        navItems.forEach(item => {
+            const node = document.getElementById(`nav-${item.id}`);
+            if (node) node.addEventListener('click', (e) => { e.preventDefault(); switchView(item.id); });
+        });
+
+        // Initial load
+        switchView('home');
+    });
+    </script>
+</body>
+</html>
